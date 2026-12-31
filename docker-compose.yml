@@ -1,0 +1,24 @@
+services:
+  movie-cataloguer:
+    build: .
+    pull_policy: build
+    container_name: movie-cataloguer
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - SECRET_KEY=${SECRET_KEY:-change-me-with-a-random-string}
+      - MOVIE_CATALOGUE_TITLE=${MOVIE_CATALOGUE_TITLE:-Ma Filmothèque}
+      - DB_PATH=/data/movies.db
+      - PAGE_SIZE=${PAGE_SIZE:-78}
+      - DEFAULT_FORMAT=${DEFAULT_FORMAT:-Blu-ray}
+      - DEFAULT_STATUS=${DEFAULT_STATUS:-owned}
+      - TMDB_POSTER_SIZE=${TMDB_POSTER_SIZE:-w200}
+      - TMDB_LANGUAGE=${TMDB_LANGUAGE:-fr-FR}
+      - TZ=Europe/Paris
+    volumes:
+      - movie_cataloguer_data:/data
+
+volumes:
+  movie_cataloguer_data:

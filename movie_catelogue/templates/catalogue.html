@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>{{ catalogue_title }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+
+<!-- Font Awesome for icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<!-- CSS -->
+<link id="theme-css" rel="stylesheet" href="{{ url_for('static', filename='css/dark.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/main_layout.css') }}">
+</head>
+<body class="theme-dark">
+
+<!-- Toast notifications -->
+<div id="toast-container"></div>
+
+{% if not tmdb_key_set %}
+<div style="background:#e74c3c; color:#fff; text-align:center; padding:12px; border-radius:8px; margin-bottom:20px; font-weight:700;">
+    Clé API TMDb non configurée ! L'identification automatique des films ne fonctionnera pas.
+    <br>
+    <input type="text" id="tmdb-key-input" placeholder="Entrez votre clé API TMDb" style="margin-top:8px; padding:6px 10px; border-radius:6px; border:none; width:250px;">
+    <button id="tmdb-key-submit" style="margin-left:5px; padding:6px 12px; border:none; border-radius:6px; cursor:pointer;">Enregistrer</button>
+    <div id="tmdb-key-msg" style="margin-top:6px; font-size:0.9em;"></div>
+</div>
+
+<script>
+document.getElementById("tmdb-key-submit").addEventListener("click", async () => {
+    const key = document.getElementById("tmdb-key-input").value.trim();
+    if (!key) return;
+    const msgDiv = document.getElementById("tmdb-key-msg");
+    try {
+        const res = await fetch("/set_tmdb_key", {
+            method: "POST",
+            headers: {"Content-Type": "application/x-www-form-urlencoded"},
+            body: `tmdb_key=${encodeURIComponent(key)}`
+        });
+        if (res.ok) {
+            msgDiv.textContent = "Clé enregistrée ! Rafraîchissez la page pour l'appliquer.";
+            msgDiv.style.color = "#2ecc71";
+        } else {
+            msgDiv.textContent = "Échec de l'enregistrement de la clé.";
+            msgDiv.style.color = "#fff";
+        }
+    } catch (err) {
+        msgDiv.textContent = "Erreur lors de l'enregistrement de la clé.";
+        msgDiv.style.color = "#fff";
+    }
+});
+</script>
+{% endif %}
+
+<h1>{{ catalogue_title }}</h1>
+<div class="count">Total de films : <strong>0</strong></div>
+
+<!-- Top Control Card -->
+<div class="top-card">
+    <form method="POST" action="/add" class="add-form">
+        <input type="text" name="barcode" placeholder="Code-barres (optionnel)">
+        <input type="text" name="title" placeholder="Titre" required>
+        <input type="text" name="year" placeholder="Année (optionnel)">
+        <select name="format">
+            <option value="Blu-ray">Blu-ray</option>
+            <option value="DVD">DVD</option>
+            <option value="4K">4K</option>
+        </select>
+        <select name="status">
+            <option value="owned">Possédé</option>
+            <option value="wanted">Recherché</option>
+        </select>
+        <button type="button" id="toggle-advanced">Options avancées ▾</button>
+        <button type="submit">Ajouter</button>
+
+        <div id="advanced-fields">
+            <input type="text" name="version" placeholder="Version (ex. Director's Cut)">
+            <input type="text" name="country" placeholder="Pays">
+            <input type="text" name="language" placeholder="Langue">
+            <input type="text" name="region" placeholder="Région (ex. B, 2)">
+            <input type="number" name="disc_count" min="1" placeholder="Nb de disques">
+            <input type="text" name="notes" placeholder="Notes">
+        </div>
+    </form>
+
+    <div class="skin-selector">
+        <label for="skin-select">Thème :</label>
+        <select id="skin-select">
+            <option value="dark">Sombre</option>
+            <option value="light">Clair</option>
+            <option value="classic">Classique</option>
+        </select>
+        <div class="skin-settings">
+            <button type="button" id="settings-btn" title="Paramètres d'affichage">
+                <i class="fas fa-cog"></i>
+            </button>
+            <div id="settings-dropdown" class="settings-dropdown hidden">
+                <label class="settings-option">
+                    <input type="checkbox" id="toggle-titles"> Afficher les titres
+                </label>
+                <label class="settings-option">
+                    <input type="checkbox" id="toggle-format-badges" checked> Afficher les badges format
+                </label>
+                <label class="settings-option">
+                    <input type="checkbox" id="toggle-version-badges" checked> Afficher les badges version
+                </label>
+                <label class="settings-option">
+                    <input type="checkbox" id="toggle-hide-edit-until-hover"> Masquer le crayon hors survol
+                </label>
+                <div class="settings-option" style="margin-top:8px; flex-direction:column; align-items:stretch;">
+                    <span>Taille des affiches</span>
+                    <input type="range" id="poster-size" min="120" max="260" value="180">
+                </div>
+                <div class="settings-option" style="margin-top:8px; justify-content:space-between;">
+                    <span>Films / page</span>
+                    <select id="page-size-select">
+                        <option value="">Défaut</option>
+                        <option value="24">24</option>
+                        <option value="48">48</option>
+                        <option value="78">78</option>
+                        <option value="120">120</option>
+                        <option value="200">200</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Search + Sort & Filter Bar -->
+<div class="search-container">
+    <i class="fas fa-search"></i>
+    <input type="text" id="search" placeholder="Rechercher un film par titre, année ou format...">
+    <div class="round-controls">
+        <button type="button" id="sort-btn" class="round-btn" title="Trier">
+            <i class="fas fa-sort"></i>
+        </button>
+        <div id="sort-dropdown" class="dropdown-menu hidden">
+            <div class="dropdown-header">Trier par</div>
+            <button type="button" class="sort-option" data-sort="alpha">Titre (A → Z)</button>
+            <button type="button" class="sort-option" data-sort="recent">Ajouts récents</button>
+            <button type="button" class="sort-option" data-sort="year_desc">Année (plus récent)</button>
+            <button type="button" class="sort-option" data-sort="year_asc">Année (plus ancien)</button>
+            <button type="button" class="sort-option" data-sort="format">Format</button>
+        </div>
+
+        <button type="button" id="filter-btn" class="round-btn" title="Filtrer">
+            <i class="fas fa-filter"></i>
+        </button>
+        <div id="filter-dropdown" class="dropdown-menu hidden" style="right:0; left:auto;">
+            <div class="dropdown-header">Statut</div>
+            <div class="dropdown-section filter-status">
+                <label><input type="checkbox" value="owned" checked> Possédé</label>
+                <label><input type="checkbox" value="wanted" checked> Recherché</label>
+            </div>
+            <div class="dropdown-header">Format</div>
+            <div class="dropdown-section filter-format">
+                <label><input type="checkbox" value="4K"> 4K</label>
+                <label><input type="checkbox" value="Blu-ray"> Blu-ray</label>
+                <label><input type="checkbox" value="DVD"> DVD</label>
+            </div>
+            <button type="button" id="filter-clear" class="small">Réinitialiser les filtres</button>
+        </div>
+    </div>
+</div>
+
+<!-- Alphabet Bar -->
+<div class="alphabet-bar">
+    <button class="alpha-btn" data-letter="">Tous</button>
+    <button class="alpha-btn" data-letter="A">A</button>
+    <button class="alpha-btn" data-letter="B">B</button>
+    <button class="alpha-btn" data-letter="C">C</button>
+    <button class="alpha-btn" data-letter="D">D</button>
+    <button class="alpha-btn" data-letter="E">E</button>
+    <button class="alpha-btn" data-letter="F">F</button>
+    <button class="alpha-btn" data-letter="G">G</button>
+    <button class="alpha-btn" data-letter="H">H</button>
+    <button class="alpha-btn" data-letter="I">I</button>
+    <button class="alpha-btn" data-letter="J">J</button>
+    <button class="alpha-btn" data-letter="K">K</button>
+    <button class="alpha-btn" data-letter="L">L</button>
+    <button class="alpha-btn" data-letter="M">M</button>
+    <button class="alpha-btn" data-letter="N">N</button>
+    <button class="alpha-btn" data-letter="O">O</button>
+    <button class="alpha-btn" data-letter="P">P</button>
+    <button class="alpha-btn" data-letter="Q">Q</button>
+    <button class="alpha-btn" data-letter="R">R</button>
+    <button class="alpha-btn" data-letter="S">S</button>
+    <button class="alpha-btn" data-letter="T">T</button>
+    <button class="alpha-btn" data-letter="U">U</button>
+    <button class="alpha-btn" data-letter="V">V</button>
+    <button class="alpha-btn" data-letter="W">W</button>
+    <button class="alpha-btn" data-letter="X">X</button>
+    <button class="alpha-btn" data-letter="Y">Y</button>
+    <button class="alpha-btn" data-letter="Z">Z</button>
+</div>
+
+<!-- Bulk Edit Toolbar -->
+<div class="poster-toolbar">
+    <button type="button" id="toggle-edit-mode" class="toolbar-btn">Modifier</button>
+    <label class="bulk-select-wrap">
+        <input type="checkbox" id="select-all-checkbox"> Tout sélectionner
+    </label>
+    <button type="button" id="delete-selected-btn" class="bulk-delete-btn" disabled>Supprimer la sélection</button>
+    <div class="bulk-field">
+        <label for="bulk-status-select">Statut :</label>
+        <select id="bulk-status-select">
+            <option value="">—</option>
+            <option value="owned">Possédé</option>
+            <option value="wanted">Recherché</option>
+        </select>
+    </div>
+    <div class="bulk-field">
+        <label for="bulk-format-select">Format :</label>
+        <select id="bulk-format-select">
+            <option value="">—</option>
+            <option value="4K">4K</option>
+            <option value="Blu-ray">Blu-ray</option>
+            <option value="DVD">DVD</option>
+        </select>
+    </div>
+    <div class="bulk-field">
+        <label for="bulk-version-input">Version :</label>
+        <input type="text" id="bulk-version-input" placeholder="ex. Director's Cut">
+    </div>
+    <button type="button" id="apply-bulk-btn" class="toolbar-btn bulk-apply" disabled>Appliquer</button>
+    <div class="bulk-field">
+        <label for="bulk-collection-input">Collection :</label>
+        <input type="text" id="bulk-collection-input" placeholder="Nom de collection">
+    </div>
+    <button type="button" id="bulk-add-collection-btn" class="toolbar-btn bulk-apply" disabled>Ajouter</button>
+</div>
+
+<!-- Poster Grid -->
+<div class="poster-grid"></div>
+<div class="pagination"></div>
+
+<!-- Collections Section -->
+<div class="collections-section">
+    <div class="collections-grid"></div>
+</div>
+
+<!-- Edit Modal -->
+<div id="edit-modal" class="edit-modal hidden">
+    <div class="edit-content" style="max-height:90vh; overflow-y:auto;">
+        <div class="edit-header">
+            <h3>Modifier le film</h3>
+            <button type="button" class="edit-close">&times;</button>
+        </div>
+        <form id="edit-form">
+            <input type="hidden" id="edit-rowid">
+            <input type="hidden" id="edit-tmdb-id">
+
+            <label for="edit-title">Titre</label>
+            <input type="text" id="edit-title" required>
+
+            <label for="edit-year">Année</label>
+            <input type="text" id="edit-year">
+
+            <label for="edit-format">Format</label>
+            <select id="edit-format">
+                <option value="Blu-ray">Blu-ray</option>
+                <option value="DVD">DVD</option>
+                <option value="4K">4K</option>
+            </select>
+
+            <label for="edit-status">Statut</label>
+            <select id="edit-status">
+                <option value="owned">Possédé</option>
+                <option value="wanted">Recherché</option>
+            </select>
+
+            <label for="edit-version">Version</label>
+            <input type="text" id="edit-version" placeholder="ex. Director's Cut, Version longue...">
+
+            <label for="edit-country">Pays</label>
+            <input type="text" id="edit-country">
+
+            <label for="edit-language">Langue</label>
+            <input type="text" id="edit-language">
+
+            <label for="edit-region">Région</label>
+            <input type="text" id="edit-region">
+
+            <label for="edit-disc-count">Nombre de disques</label>
+            <input type="number" id="edit-disc-count" min="1">
+
+            <label for="edit-collections">Collections (séparées par des virgules)</label>
+            <input type="text" id="edit-collections" placeholder="ex. Avatar, Marvel">
+
+            <label for="edit-notes">Notes</label>
+            <input type="text" id="edit-notes">
+
+            <div class="edit-actions" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; gap:8px;">
+                    <button type="button" id="identify-btn" style="background:#2980b9; color:#fff;">
+                        <i class="fas fa-magnifying-glass"></i> Identifier
+                    </button>
+                    <button type="button" id="delete-btn" style="background:#c0392b; color:#fff;">
+                        <i class="fas fa-trash"></i> Supprimer
+                    </button>
+                </div>
+                <button type="submit">
+                    <i class="fas fa-floppy-disk"></i> Enregistrer
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Identify Modal -->
+<div id="identify-modal" class="identify-modal hidden">
+    <div class="identify-content">
+        <div class="identify-header">
+            <h3>Identifier : <span id="identify-title-display"></span></h3>
+            <button type="button" class="identify-close">&times;</button>
+        </div>
+        <div id="identify-results" class="identify-grid"></div>
+    </div>
+</div>
+
+<!-- Footer -->
+<div class="footer">
+    <a href="/export_csv" class="footer-btn export">
+        <i class="fas fa-file-export"></i> Exporter CSV
+    </a>
+
+    <form action="/import_csv" method="POST" enctype="multipart/form-data" class="footer-form">
+        <label for="csv_file" class="footer-btn import">
+            <i class="fas fa-file-import"></i> Importer CSV
+        </label>
+        <input type="file" name="csv_file" id="csv_file" accept=".csv" required class="footer-file" style="display:none;">
+    </form>
+
+    <form action="/clear_movies" method="POST" onsubmit="return confirm('Voulez-vous vraiment supprimer tous les films ?');">
+        <button type="submit" class="footer-btn clear">
+            <i class="fas fa-trash-alt"></i> Tout effacer
+        </button>
+    </form>
+</div>
+
+<script type="module">
+import { initPage, state } from "{{ url_for('static', filename='js/main.js') }}";
+import { initSettings } from "{{ url_for('static', filename='js/settings.js') }}";
+import { initSearchSort } from "{{ url_for('static', filename='js/search_sort.js') }}";
+import { initEditModal } from "{{ url_for('static', filename='js/edit_modal.js') }}";
+import { initIdentifyModal } from "{{ url_for('static', filename='js/identify_modal.js') }}";
+import { initImportExport } from "{{ url_for('static', filename='js/import_export.js') }}";
+import { loadMovies, initBulkActions, loadCollections } from "{{ url_for('static', filename='js/movies.js') }}";
+
+initPage();
+initSettings();
+initSearchSort();
+initEditModal();
+initIdentifyModal();
+initImportExport();
+initBulkActions();
+loadMovies(1, state.currentQuery, state.currentSort, state.currentLetter, state.currentStatus, state.currentFormats);
+loadCollections();
+</script>
+</body>
+</html>

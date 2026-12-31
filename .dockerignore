@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+imgs/
+logo.PNG
+README.md
+DEPLOY_PORTAINER.md
+LICENSE
+movie_catelogue/movies.db
+movie_catelogue/*.db-journal
+movie_catelogue/*.db-wal
+movie_catelogue/settings.json
+venv/
+.venv/
+.env
