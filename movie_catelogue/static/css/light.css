@@ -95,3 +95,35 @@ button.identify-btn { background: linear-gradient(135deg, #f39c12, #f1c40f); col
 .theme-light .edit-actions button { background: var(--modal-accent); color: var(--modal-accent-foreground); }
 .theme-light .edit-header, .theme-light .identify-header { color: var(--modal-color); }
 
+
+
+/* Compact Header (Light Theme) */
+.theme-light .compact-header {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+.theme-light .compact-header .badge-count {
+    background: rgba(0, 0, 0, 0.07);
+    color: #333;
+}
+.theme-light .compact-header .header-search {
+    background: #f5f7fa;
+    border-color: #d6dde5;
+    color: #222;
+}
+.theme-light .compact-header .header-search:focus-within {
+    background: #fff;
+    border-color: #f39c12;
+}
+.theme-light .settings-dropdown {
+    background: #fff;
+    color: #222;
+    border: 1px solid #ddd;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.theme-light .compact-header .settings-dropdown select {
+    background: #fff;
+    color: #222;
+    border: 1px solid #ccc;
+}

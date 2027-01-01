@@ -334,3 +334,36 @@ button.identify-btn {
     background: linear-gradient(to bottom, #0066cc, #0051a8);
     border-color: #0051a8;
 }
+
+
+/* Compact Header (Classic Theme) */
+.theme-classic .compact-header {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(245, 238, 225, 0.95));
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    color: #2b2b2b;
+}
+.theme-classic .compact-header .brand-title {
+    color: #4a2e1a;
+    text-shadow: none;
+}
+.theme-classic .compact-header .badge-count {
+    background: rgba(107, 63, 31, 0.14);
+    color: #4a2e1a;
+}
+.theme-classic .compact-header .header-search {
+    background: linear-gradient(180deg, #fff, #f6efe0);
+    border-color: rgba(0, 0, 0, 0.14);
+    color: #2b2b2b;
+}
+.theme-classic .settings-dropdown {
+    background: linear-gradient(180deg, #fffaf0, #fbf2df);
+    color: #2b2b2b;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+.theme-classic .compact-header .settings-dropdown select {
+    background: #fffdf6;
+    color: #2b2b2b;
+    border: 1px solid #d8c9b0;
+}

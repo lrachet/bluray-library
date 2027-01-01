@@ -15,13 +15,13 @@
 <link id="theme-css" rel="stylesheet" href="{{ url_for('static', filename='css/dark.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/main_layout.css') }}">
 </head>
-<body class="theme-dark">
+<body class="theme-dark hide-edit-unless-hover">
 
 <!-- Toast notifications -->
 <div id="toast-container"></div>
 
 {% if not tmdb_key_set %}
-<div style="background:#e74c3c; color:#fff; text-align:center; padding:12px; border-radius:8px; margin-bottom:20px; font-weight:700;">
+<div style="background:#e74c3c; color:#fff; text-align:center; padding:12px; border-radius:8px; margin-bottom:16px; font-weight:700;">
     Clé API TMDb non configurée ! L'identification automatique des films ne fonctionnera pas.
     <br>
     <input type="text" id="tmdb-key-input" placeholder="Entrez votre clé API TMDb" style="margin-top:8px; padding:6px 10px; border-radius:6px; border:none; width:250px;">
@@ -55,117 +55,101 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
 </script>
 {% endif %}
 
-<h1>{{ catalogue_title }}</h1>
-<div class="count">Total de films : <strong>0</strong></div>
+<!-- Compact 1-line Media Header -->
+<header class="compact-header">
+    <div class="header-brand">
+        <h1 class="brand-title">{{ catalogue_title }}</h1>
+        <span class="count badge-count"><strong>0</strong></span>
+    </div>
 
-<!-- Top Control Card -->
-<div class="top-card">
-    <form method="POST" action="/add" class="add-form">
-        <input type="text" name="barcode" placeholder="Code-barres (optionnel)">
-        <input type="text" name="title" placeholder="Titre" required>
-        <input type="text" name="year" placeholder="Année (optionnel)">
-        <select name="format">
-            <option value="Blu-ray">Blu-ray</option>
-            <option value="DVD">DVD</option>
-            <option value="4K">4K</option>
-        </select>
-        <select name="status">
-            <option value="owned">Possédé</option>
-            <option value="wanted">Recherché</option>
-        </select>
-        <button type="button" id="toggle-advanced">Options avancées ▾</button>
-        <button type="submit">Ajouter</button>
+    <div class="header-search">
+        <i class="fas fa-search"></i>
+        <input type="text" id="search" placeholder="Rechercher un film par titre, année ou format...">
+    </div>
 
-        <div id="advanced-fields">
-            <input type="text" name="version" placeholder="Version (ex. Director's Cut)">
-            <input type="text" name="country" placeholder="Pays">
-            <input type="text" name="language" placeholder="Langue">
-            <input type="text" name="region" placeholder="Région (ex. B, 2)">
-            <input type="number" name="disc_count" min="1" placeholder="Nb de disques">
-            <input type="text" name="notes" placeholder="Notes">
-        </div>
-    </form>
+    <div class="header-actions">
+        <button type="button" id="open-add-modal-btn" class="add-trigger-btn" title="Ajouter un film">
+            <i class="fas fa-plus"></i> <span>Ajouter</span>
+        </button>
 
-    <div class="skin-selector">
-        <label for="skin-select">Thème :</label>
-        <select id="skin-select">
-            <option value="dark">Sombre</option>
-            <option value="light">Clair</option>
-            <option value="classic">Classique</option>
-        </select>
-        <div class="skin-settings">
-            <button type="button" id="settings-btn" title="Paramètres d'affichage">
-                <i class="fas fa-cog"></i>
+        <div class="round-controls">
+            <button type="button" id="sort-btn" class="round-btn" title="Trier">
+                <i class="fas fa-sort"></i>
             </button>
-            <div id="settings-dropdown" class="settings-dropdown hidden">
-                <label class="settings-option">
-                    <input type="checkbox" id="toggle-titles"> Afficher les titres
-                </label>
-                <label class="settings-option">
-                    <input type="checkbox" id="toggle-format-badges" checked> Afficher les badges format
-                </label>
-                <label class="settings-option">
-                    <input type="checkbox" id="toggle-version-badges" checked> Afficher les badges version
-                </label>
-                <label class="settings-option">
-                    <input type="checkbox" id="toggle-hide-edit-until-hover"> Masquer le crayon hors survol
-                </label>
-                <div class="settings-option" style="margin-top:8px; flex-direction:column; align-items:stretch;">
-                    <span>Taille des affiches</span>
-                    <input type="range" id="poster-size" min="120" max="260" value="180">
+            <div id="sort-dropdown" class="dropdown-menu hidden">
+                <div class="dropdown-header">Trier par</div>
+                <button type="button" class="sort-option" data-sort="alpha">Titre (A → Z)</button>
+                <button type="button" class="sort-option" data-sort="recent">Ajouts récents</button>
+                <button type="button" class="sort-option" data-sort="year_desc">Année (plus récent)</button>
+                <button type="button" class="sort-option" data-sort="year_asc">Année (plus ancien)</button>
+                <button type="button" class="sort-option" data-sort="format">Format</button>
+            </div>
+
+            <button type="button" id="filter-btn" class="round-btn" title="Filtrer">
+                <i class="fas fa-filter"></i>
+            </button>
+            <div id="filter-dropdown" class="dropdown-menu hidden">
+                <div class="dropdown-header">Statut</div>
+                <div class="dropdown-section filter-status">
+                    <label><input type="checkbox" value="owned" checked> Possédé</label>
+                    <label><input type="checkbox" value="wanted" checked> Recherché</label>
                 </div>
-                <div class="settings-option" style="margin-top:8px; justify-content:space-between;">
-                    <span>Films / page</span>
-                    <select id="page-size-select">
-                        <option value="">Défaut</option>
-                        <option value="24">24</option>
-                        <option value="48">48</option>
-                        <option value="78">78</option>
-                        <option value="120">120</option>
-                        <option value="200">200</option>
-                    </select>
+                <div class="dropdown-header">Format</div>
+                <div class="dropdown-section filter-format">
+                    <label><input type="checkbox" value="4K"> 4K</label>
+                    <label><input type="checkbox" value="Blu-ray"> Blu-ray</label>
+                    <label><input type="checkbox" value="DVD"> DVD</label>
+                </div>
+                <button type="button" id="filter-clear" class="small">Réinitialiser les filtres</button>
+            </div>
+
+            <div class="skin-settings">
+                <button type="button" id="settings-btn" class="round-btn" title="Paramètres et thème">
+                    <i class="fas fa-cog"></i>
+                </button>
+                <div id="settings-dropdown" class="settings-dropdown hidden">
+                    <div class="settings-option settings-row">
+                        <label for="skin-select">Thème</label>
+                        <select id="skin-select">
+                            <option value="dark">Sombre</option>
+                            <option value="light">Clair</option>
+                            <option value="classic">Classique</option>
+                        </select>
+                    </div>
+                    <hr class="settings-sep">
+                    <label class="settings-option">
+                        <input type="checkbox" id="toggle-hide-edit-until-hover" checked> Masquer le crayon hors survol
+                    </label>
+                    <label class="settings-option">
+                        <input type="checkbox" id="toggle-titles"> Afficher les titres
+                    </label>
+                    <label class="settings-option">
+                        <input type="checkbox" id="toggle-format-badges" checked> Afficher les badges format
+                    </label>
+                    <label class="settings-option">
+                        <input type="checkbox" id="toggle-version-badges" checked> Afficher les badges version
+                    </label>
+                    <hr class="settings-sep">
+                    <div class="settings-option settings-col">
+                        <span>Taille des affiches</span>
+                        <input type="range" id="poster-size" min="120" max="260" value="180">
+                    </div>
+                    <div class="settings-option settings-row">
+                        <label for="page-size-select">Films / page</label>
+                        <select id="page-size-select">
+                            <option value="">Défaut</option>
+                            <option value="24">24</option>
+                            <option value="48">48</option>
+                            <option value="78">78</option>
+                            <option value="120">120</option>
+                            <option value="200">200</option>
+                        </select>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-</div>
-
-<!-- Search + Sort & Filter Bar -->
-<div class="search-container">
-    <i class="fas fa-search"></i>
-    <input type="text" id="search" placeholder="Rechercher un film par titre, année ou format...">
-    <div class="round-controls">
-        <button type="button" id="sort-btn" class="round-btn" title="Trier">
-            <i class="fas fa-sort"></i>
-        </button>
-        <div id="sort-dropdown" class="dropdown-menu hidden">
-            <div class="dropdown-header">Trier par</div>
-            <button type="button" class="sort-option" data-sort="alpha">Titre (A → Z)</button>
-            <button type="button" class="sort-option" data-sort="recent">Ajouts récents</button>
-            <button type="button" class="sort-option" data-sort="year_desc">Année (plus récent)</button>
-            <button type="button" class="sort-option" data-sort="year_asc">Année (plus ancien)</button>
-            <button type="button" class="sort-option" data-sort="format">Format</button>
-        </div>
-
-        <button type="button" id="filter-btn" class="round-btn" title="Filtrer">
-            <i class="fas fa-filter"></i>
-        </button>
-        <div id="filter-dropdown" class="dropdown-menu hidden" style="right:0; left:auto;">
-            <div class="dropdown-header">Statut</div>
-            <div class="dropdown-section filter-status">
-                <label><input type="checkbox" value="owned" checked> Possédé</label>
-                <label><input type="checkbox" value="wanted" checked> Recherché</label>
-            </div>
-            <div class="dropdown-header">Format</div>
-            <div class="dropdown-section filter-format">
-                <label><input type="checkbox" value="4K"> 4K</label>
-                <label><input type="checkbox" value="Blu-ray"> Blu-ray</label>
-                <label><input type="checkbox" value="DVD"> DVD</label>
-            </div>
-            <button type="button" id="filter-clear" class="small">Réinitialiser les filtres</button>
-        </div>
-    </div>
-</div>
+</header>
 
 <!-- Alphabet Bar -->
 <div class="alphabet-bar">
@@ -241,6 +225,71 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
 <!-- Collections Section -->
 <div class="collections-section">
     <div class="collections-grid"></div>
+</div>
+
+<!-- Add Movie Modal -->
+<div id="add-modal" class="edit-modal hidden">
+    <div class="edit-content add-modal-content">
+        <div class="edit-header">
+            <h3>Ajouter un film</h3>
+            <button type="button" class="edit-close add-close">&times;</button>
+        </div>
+        <form method="POST" action="/add" class="add-form">
+            <label for="add-title">Titre *</label>
+            <input type="text" id="add-title" name="title" placeholder="Titre du film" required>
+
+            <div class="add-form-row">
+                <div>
+                    <label for="add-year">Année</label>
+                    <input type="text" id="add-year" name="year" placeholder="Optionnel">
+                </div>
+                <div>
+                    <label for="add-barcode">Code-barres</label>
+                    <input type="text" id="add-barcode" name="barcode" placeholder="Optionnel">
+                </div>
+            </div>
+
+            <div class="add-form-row">
+                <div>
+                    <label for="add-format">Format</label>
+                    <select id="add-format" name="format">
+                        <option value="Blu-ray">Blu-ray</option>
+                        <option value="DVD">DVD</option>
+                        <option value="4K">4K</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="add-status">Statut</label>
+                    <select id="add-status" name="status">
+                        <option value="owned">Possédé</option>
+                        <option value="wanted">Recherché</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="margin-top:12px;">
+                <button type="button" id="toggle-advanced">Options avancées ▾</button>
+            </div>
+
+            <div id="advanced-fields">
+                <input type="text" name="version" placeholder="Version (ex. Director's Cut)">
+                <input type="text" name="country" placeholder="Pays">
+                <input type="text" name="language" placeholder="Langue">
+                <input type="text" name="region" placeholder="Région (ex. B, 2)">
+                <input type="number" name="disc_count" min="1" placeholder="Nb de disques">
+                <input type="text" name="notes" placeholder="Notes">
+            </div>
+
+            <div class="edit-actions add-modal-footer">
+                <label class="keep-open-label">
+                    <input type="checkbox" id="add-keep-open"> Enchaîner un autre ajout
+                </label>
+                <button type="submit">
+                    <i class="fas fa-plus"></i> Ajouter
+                </button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <!-- Edit Modal -->

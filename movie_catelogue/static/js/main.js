@@ -24,6 +24,9 @@ export const DOM = {
     alphaButtons: document.querySelectorAll(".alpha-btn"),
     ownedBtn: document.getElementById("filter-owned"),
     wantedBtn: document.getElementById("filter-wanted"),
+    addModal: document.getElementById("add-modal"),
+    openAddModalBtn: document.getElementById("open-add-modal-btn"),
+    addKeepOpenCheckbox: document.getElementById("add-keep-open"),
     addForm: document.querySelector(".add-form"),
     addFormatSelect: document.querySelector(".add-form select[name='format']"),
     themeLink: document.getElementById("theme-css"),
@@ -48,15 +51,11 @@ export const DOM = {
     toggleTitlesCheckbox: document.getElementById("toggle-titles"),
     toggleVersionBadges: document.getElementById("toggle-version-badges"),
     toggleFormatBadges: document.getElementById("toggle-format-badges"),
-    posterSizeSlider: document.getElementById("poster-size")
-    ,
-    // new settings checkbox (hide edit buttons unless hover)
+    posterSizeSlider: document.getElementById("poster-size"),
     toggleHideEditUntilHover: document.getElementById("toggle-hide-edit-until-hover"),
     pageSizeSelect: document.getElementById('page-size-select'),
     toastContainer: document.getElementById("toast-container")
 };
-
-// Helper functions (shared debounce imported from helpers.js)
 
 // Simple HTML-escape helper
 function _escapeHtml(s){
@@ -72,10 +71,9 @@ export function showToast(title, subtitle = "", poster = "", duration = 4000){
     toast.innerHTML = `
         <div class="toast-img">${poster?`<img src="${_escapeHtml(poster)}" alt="poster">`:`<div class="toast-placeholder"></div>`}</div>
         <div class="toast-body"><div class="toast-title">${_escapeHtml(title)}</div><div class="toast-sub">${_escapeHtml(subtitle)}</div></div>
-        <button class="toast-close" aria-label="Close">&times;</button>
+        <button class="toast-close" aria-label="Fermer">&times;</button>
     `;
     container.appendChild(toast);
-    // entrance
     requestAnimationFrame(()=> toast.classList.add('show'));
 
     const remove = ()=>{ toast.classList.remove('show'); setTimeout(()=>{ try{ toast.remove(); }catch{} }, 220); };
@@ -88,12 +86,16 @@ export function showToast(title, subtitle = "", poster = "", duration = 4000){
 export function initPage() {
     // Restore saved format
     const savedFormat = localStorage.getItem("movieFormat");
-    if(savedFormat) DOM.addFormatSelect.value = savedFormat;
+    if(savedFormat && DOM.addFormatSelect) DOM.addFormatSelect.value = savedFormat;
+    if(DOM.addFormatSelect){
+        DOM.addFormatSelect.addEventListener("change", () => {
+            localStorage.setItem("movieFormat", DOM.addFormatSelect.value);
+        });
+    }
 
     // Restore saved skin
     const savedSkin = localStorage.getItem("movieSkin") || "dark";
     if(DOM.skinSelect) DOM.skinSelect.value = savedSkin;
-    // Apply theme class to body so theme CSS can be specific
     const applyThemeClass = (name) => {
         document.body.classList.remove("theme-dark", "theme-light", "theme-classic");
         if(name === "dark") document.body.classList.add("theme-dark");
@@ -101,7 +103,6 @@ export function initPage() {
         else if(name === "classic") document.body.classList.add("theme-classic");
     };
     applyThemeClass(savedSkin);
-    // Ensure the theme stylesheet is set immediately to avoid FOUC
     if (savedSkin && DOM.themeLink) {
         if (savedSkin === 'dark') DOM.themeLink.href = '/static/css/dark.css';
         else if (savedSkin === 'light') DOM.themeLink.href = '/static/css/light.css';
@@ -130,9 +131,9 @@ export function initPage() {
         document.body.classList.toggle('hide-format-badges', !formatVisible);
     }
 
-    // Restore hide-edit-buttons-unless-hover setting (default: off)
+    // Restore hide-edit-buttons-unless-hover setting (default: ON for clean browsing)
     const hideEdit = localStorage.getItem('hideEditUnlessHover');
-    const hideEditVisible = hideEdit === 'true';
+    const hideEditVisible = hideEdit === null ? true : (hideEdit === 'true');
     if (DOM.toggleHideEditUntilHover) {
         DOM.toggleHideEditUntilHover.checked = hideEditVisible;
         document.body.classList.toggle('hide-edit-unless-hover', hideEditVisible);
@@ -157,7 +158,6 @@ export function initPage() {
                     state.pageSize = n;
                 }
             }
-            // reload first page with new size
             try { import('./movies.js').then(m=>m.loadMovies(1, state.currentQuery, state.currentSort, state.currentLetter, state.currentStatus, state.currentFormats)); } catch(e){}
         });
     }
@@ -186,32 +186,36 @@ export function initPage() {
         });
     }
 
-    // Restore add-form inputs
-    if (DOM.addForm) {
-        try {
-            const saved = JSON.parse(localStorage.getItem('movieAddForm') || '{}');
-            for (const [k, v] of Object.entries(saved)) {
-                const el = DOM.addForm.querySelector(`[name="${k}"]`);
-                if (!el) continue;
-                if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!v;
-                else el.value = v;
-            }
-        } catch (e) { /* ignore parse errors */ }
-
-        // Save add-form changes to localStorage
-        const saveAddForm = () => {
-            const data = {};
-            Array.from(DOM.addForm.elements).forEach(el => {
-                if (!el.name) return;
-                if (el.type === 'button' || el.type === 'submit') return;
-                if (el.type === 'checkbox' || el.type === 'radio') data[el.name] = el.checked;
-                else data[el.name] = el.value;
-            });
-            localStorage.setItem('movieAddForm', JSON.stringify(data));
-        };
-        DOM.addForm.addEventListener('input', saveAddForm);
-        DOM.addForm.addEventListener('change', saveAddForm);
+    // Add Movie modal open / close
+    const openAddModal = () => {
+        if (!DOM.addModal) return;
+        DOM.addModal.classList.remove("hidden");
+        const titleInput = DOM.addForm?.querySelector("input[name='title']");
+        if (titleInput) setTimeout(() => titleInput.focus(), 30);
+    };
+    const closeAddModal = () => {
+        if (!DOM.addModal) return;
+        DOM.addModal.classList.add("hidden");
+    };
+    if (DOM.openAddModalBtn && DOM.addModal) {
+        DOM.openAddModalBtn.addEventListener("click", openAddModal);
+        DOM.addModal.querySelector(".add-close")?.addEventListener("click", closeAddModal);
+        DOM.addModal.addEventListener("click", (e) => {
+            if (e.target === DOM.addModal) closeAddModal();
+        });
     }
+    // Close modals with Escape key
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            if (DOM.identifyModal && !DOM.identifyModal.classList.contains("hidden")) {
+                DOM.identifyModal.classList.add("hidden");
+            } else if (DOM.editModal && !DOM.editModal.classList.contains("hidden")) {
+                DOM.editModal.classList.add("hidden");
+            } else if (DOM.addModal && !DOM.addModal.classList.contains("hidden")) {
+                closeAddModal();
+            }
+        }
+    });
 
     // Restore filters state (formats + status)
     if (DOM.filterFormatInputs) {
@@ -223,17 +227,17 @@ export function initPage() {
         if (savedStatus) {
             DOM.filterStatusInputs.forEach(i => { i.checked = (i.value === savedStatus); });
         } else {
-            // default: both checked
             DOM.filterStatusInputs.forEach(i => { i.checked = true; });
         }
     }
 
-    // Sort & Filter dropdown toggles
+    // Sort & Filter dropdown toggles (close sibling dropdowns)
     if (DOM.sortBtn && DOM.sortDropdown) {
         DOM.sortBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             DOM.sortDropdown.classList.toggle("hidden");
             if(DOM.filterDropdown) DOM.filterDropdown.classList.add("hidden");
+            if(DOM.settingsDropdown) DOM.settingsDropdown.classList.add("hidden");
         });
         document.addEventListener("click", () => DOM.sortDropdown.classList.add("hidden"));
     }
@@ -243,7 +247,9 @@ export function initPage() {
             e.stopPropagation();
             DOM.filterDropdown.classList.toggle("hidden");
             if(DOM.sortDropdown) DOM.sortDropdown.classList.add("hidden");
+            if(DOM.settingsDropdown) DOM.settingsDropdown.classList.add("hidden");
         });
+        DOM.filterDropdown.addEventListener("click", (e) => e.stopPropagation());
         document.addEventListener("click", () => DOM.filterDropdown.classList.add("hidden"));
     }
 
@@ -253,7 +259,7 @@ export function initPage() {
             e.preventDefault();
             const form = DOM.addForm;
             const formData = new FormData(form);
-            // try AJAX add; if server expects regular post and redirects, fall back
+            const chosenFormat = DOM.addFormatSelect?.value || localStorage.getItem("movieFormat") || "Blu-ray";
             try {
                 const res = await fetch(form.action || '/add', {
                     method: form.method || 'POST',
@@ -261,41 +267,25 @@ export function initPage() {
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
                 if (res.ok) {
-                    // server returns JSON when X-Requested-With is set
                     let json = null;
-                    try { json = await res.json(); console.debug('add response json:', json); } catch(e){}
-                    const title = form.querySelector("input[name='title']")?.value || (json && json.title) || 'Movie';
+                    try { json = await res.json(); } catch(e){}
+                    const title = (json && json.title) || form.querySelector("input[name='title']")?.value || 'Film';
                     const posterFromResponse = json?.poster_path || '';
-                    if (posterFromResponse) {
-                        // refresh list then show toast with known poster
-                        try {
-                            const mod = await import('./movies.js');
-                            await mod.loadMovies(1, '', localStorage.getItem('movieSort') || 'alpha', '', localStorage.getItem('movieStatus') || '');
-                        } catch(e){}
-                        showToast(title, 'Ajouté', posterFromResponse);
+                    try {
+                        const mod = await import('./movies.js');
+                        await mod.loadMovies(1, state.currentQuery, state.currentSort, state.currentLetter, state.currentStatus, state.currentFormats);
+                    } catch(e){}
+                    showToast(title, 'Ajouté', posterFromResponse);
+                    form.reset();
+                    if (DOM.addFormatSelect) DOM.addFormatSelect.value = chosenFormat;
+
+                    if (DOM.addKeepOpenCheckbox && DOM.addKeepOpenCheckbox.checked) {
+                        const titleInput = form.querySelector("input[name='title']");
+                        if (titleInput) titleInput.focus();
                     } else {
-                        // fallback: refresh and try to find poster in DOM
-                        try {
-                            const mod = await import('./movies.js');
-                            await mod.loadMovies(1, '', localStorage.getItem('movieSort') || 'alpha', '', localStorage.getItem('movieStatus') || '');
-                            let posterUrl = '';
-                            const cards = DOM.posterGrid.querySelectorAll('.poster-card');
-                            for (const c of cards) {
-                                const t = c.querySelector('.poster-title')?.textContent?.trim();
-                                if (t && t === title) {
-                                    posterUrl = c.querySelector('img')?.src || c.querySelector('.edit-btn')?.dataset.poster || '';
-                                    break;
-                                }
-                            }
-                            showToast(title, 'Ajouté', posterUrl);
-                        } catch (e) {
-                            showToast(title, 'Ajouté', '');
-                        }
+                        closeAddModal();
                     }
-                        // clear form (keep minimal inputs intact)
-                        form.reset();
                 } else {
-                    // fallback to standard submit
                     form.submit();
                 }
             } catch (err) {
@@ -305,5 +295,3 @@ export function initPage() {
         });
     }
 }
-
- 

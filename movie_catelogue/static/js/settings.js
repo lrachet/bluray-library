@@ -7,6 +7,8 @@ export function initSettings() {
         DOM.settingsBtn.addEventListener("click", e => {
             e.stopPropagation();
             DOM.settingsDropdown.classList.toggle("hidden");
+            if (DOM.sortDropdown) DOM.sortDropdown.classList.add("hidden");
+            if (DOM.filterDropdown) DOM.filterDropdown.classList.add("hidden");
         });
 
         // Prevent clicks inside the dropdown from closing it (e.g., interacting with selects)
