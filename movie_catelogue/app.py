@@ -107,18 +107,26 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS idx_year ON movies(year)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_status ON movies(status)")
         conn.commit()
-        # ensure tmdb_id column exists for older DBs
+        # ensure tmdb_id and runtime columns exist for older DBs
         cols = [r[1] for r in conn.execute("PRAGMA table_info(movies)").fetchall()]
         if 'tmdb_id' not in cols:
             c.execute("ALTER TABLE movies ADD COLUMN tmdb_id INTEGER")
+            conn.commit()
+        if 'runtime' not in cols:
+            c.execute("ALTER TABLE movies ADD COLUMN runtime INTEGER")
             conn.commit()
         # Collections support
         c.execute("""
             CREATE TABLE IF NOT EXISTS collections (
                 id INTEGER PRIMARY KEY,
-                name TEXT UNIQUE NOT NULL
+                name TEXT UNIQUE NOT NULL,
+                poster_path TEXT
             )
         """)
+        coll_cols = [r[1] for r in conn.execute("PRAGMA table_info(collections)").fetchall()]
+        if 'poster_path' not in coll_cols:
+            c.execute("ALTER TABLE collections ADD COLUMN poster_path TEXT")
+            conn.commit()
         c.execute("""
             CREATE TABLE IF NOT EXISTS movie_collections (
                 movie_rowid INTEGER NOT NULL,
@@ -182,12 +190,46 @@ def get_tmdb_movie_details(tmdb_id):
         r = requests.get(url, params=params, timeout=10)
         r.raise_for_status()
         movie = r.json()
+        runtime = movie.get("runtime")
+        try:
+            runtime = int(runtime) if runtime else None
+        except Exception:
+            runtime = None
         collection = movie.get("belongs_to_collection")
-        if collection:
-            return {"name": collection.get("name"), "id": collection.get("id")}
+        coll_info = None
+        if collection and collection.get("name"):
+            coll_poster = collection.get("poster_path")
+            if coll_poster and not coll_poster.startswith("http"):
+                coll_poster = f"https://image.tmdb.org/t/p/{TMDB_POSTER_SIZE}{coll_poster}"
+            coll_info = {
+                "name": collection.get("name"),
+                "id": collection.get("id"),
+                "poster_path": coll_poster,
+            }
+        return {"runtime": runtime, "collection": coll_info}
     except Exception as e:
         print("TMDb movie details error:", e)
     return None
+
+
+def _attach_movie_collection(conn, rowid, coll_name, coll_poster=None):
+    if not coll_name:
+        return False
+    c = conn.cursor()
+    c.execute("SELECT id, poster_path FROM collections WHERE name = ? COLLATE NOCASE", (coll_name,))
+    row = c.fetchone()
+    if row:
+        cid = row[0]
+        if coll_poster and not row[1]:
+            c.execute("UPDATE collections SET poster_path = ? WHERE id = ?", (coll_poster, cid))
+    else:
+        c.execute("INSERT INTO collections (name, poster_path) VALUES (?, ?)", (coll_name, coll_poster))
+        cid = c.lastrowid
+    c.execute(
+        "INSERT OR IGNORE INTO movie_collections (movie_rowid, collection_id) VALUES (?, ?)",
+        (rowid, cid),
+    )
+    return c.rowcount > 0
 
 # === CONTEXT PROCESSOR ===
 @app.context_processor
@@ -259,16 +301,26 @@ def add_movie():
         poster_path = None
         tmdb_id = None
 
+    runtime = None
+    tmdb_collection = None
+    if tmdb_id:
+        details = get_tmdb_movie_details(tmdb_id)
+        if details:
+            runtime = details.get("runtime")
+            tmdb_collection = details.get("collection")
+
     with closing(get_db()) as conn:
         c = conn.cursor()
         c.execute("""
-            INSERT INTO movies (barcode, title, year, format, poster_path, tmdb_id, status,
+            INSERT INTO movies (barcode, title, year, format, poster_path, tmdb_id, runtime, status,
                                 version, country, language, region, disc_count, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (barcode, title, year, format_, poster_path, tmdb_id, status,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (barcode, title, year, format_, poster_path, tmdb_id, runtime, status,
               version, country, language, region, disc_count, notes))
-        conn.commit()
         rowid = c.lastrowid
+        if AUTO_ADD_COLLECTIONS and tmdb_collection:
+            _attach_movie_collection(conn, rowid, tmdb_collection.get("name"), tmdb_collection.get("poster_path"))
+        conn.commit()
 
     if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return jsonify({
@@ -276,6 +328,7 @@ def add_movie():
             "title": title,
             "year": year,
             "tmdb_id": tmdb_id,
+            "runtime": runtime,
             "format": format_,
             "status": status,
             "version": version,
@@ -392,6 +445,8 @@ def delete_movie(rowid):
     with closing(get_db()) as conn:
         c = conn.cursor()
         c.execute("DELETE FROM movies WHERE rowid = ?", (rowid,))
+        c.execute("DELETE FROM movie_collections WHERE movie_rowid = ?", (rowid,))
+        c.execute("DELETE FROM collections WHERE id NOT IN (SELECT DISTINCT collection_id FROM movie_collections)")
         conn.commit()
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return jsonify({"rowid": rowid, "deleted": True})
@@ -416,6 +471,8 @@ def delete_bulk():
         c = conn.cursor()
         c.execute(f"DELETE FROM movies WHERE rowid IN ({placeholders})", tuple(rowids))
         deleted = c.rowcount
+        c.execute(f"DELETE FROM movie_collections WHERE movie_rowid IN ({placeholders})", tuple(rowids))
+        c.execute("DELETE FROM collections WHERE id NOT IN (SELECT DISTINCT collection_id FROM movie_collections)")
         conn.commit()
     return jsonify({"deleted": deleted})
 
@@ -558,15 +615,93 @@ def update_movie(rowid):
             tmdb_id = int(tmdb_id)
         except Exception:
             tmdb_id = None
+
+    runtime = None
+    tmdb_collection = None
+    if tmdb_id:
+        details = get_tmdb_movie_details(tmdb_id)
+        if details:
+            runtime = details.get("runtime")
+            tmdb_collection = details.get("collection")
+
     with closing(get_db()) as conn:
         c = conn.cursor()
-        c.execute("""
-            UPDATE movies
-            SET title = ?, year = ?, poster_path = ?, tmdb_id = ?
-            WHERE rowid = ?
-        """, (title, year, poster_path, tmdb_id, rowid))
+        if runtime is not None:
+            c.execute("""
+                UPDATE movies
+                SET title = ?, year = ?, poster_path = ?, tmdb_id = ?, runtime = ?
+                WHERE rowid = ?
+            """, (title, year, poster_path, tmdb_id, runtime, rowid))
+        else:
+            c.execute("""
+                UPDATE movies
+                SET title = ?, year = ?, poster_path = ?, tmdb_id = ?
+                WHERE rowid = ?
+            """, (title, year, poster_path, tmdb_id, rowid))
+        if AUTO_ADD_COLLECTIONS and tmdb_collection:
+            _attach_movie_collection(conn, rowid, tmdb_collection.get("name"), tmdb_collection.get("poster_path"))
         conn.commit()
     return "", 204
+
+
+@app.route("/api/sync_tmdb_metadata", methods=["POST"])
+def api_sync_tmdb_metadata():
+    if not has_tmdb_key():
+        return jsonify({"error": "Clé API TMDb non configurée"}), 400
+
+    processed = 0
+    updated_runtime = 0
+    sagas_linked = 0
+
+    with closing(get_db()) as conn:
+        c = conn.cursor()
+        rows = c.execute("""
+            SELECT m.rowid, m.title, m.year, m.poster_path, m.tmdb_id, m.runtime,
+                   (SELECT COUNT(*) FROM movie_collections mc WHERE mc.movie_rowid = m.rowid) AS coll_count
+            FROM movies m
+        """).fetchall()
+
+        for row in rows:
+            rowid = row["rowid"]
+            tmdb_id = row["tmdb_id"]
+            poster_path = row["poster_path"]
+            runtime = row["runtime"]
+            coll_count = row["coll_count"]
+
+            if tmdb_id and runtime is not None and coll_count > 0:
+                continue
+
+            processed += 1
+            if not tmdb_id:
+                found_title, found_year, found_poster, found_id = lookup_tmdb(row["title"], row["year"])
+                if found_id:
+                    tmdb_id = found_id
+                    if not poster_path and found_poster:
+                        poster_path = found_poster
+                    c.execute(
+                        "UPDATE movies SET tmdb_id = ?, poster_path = ? WHERE rowid = ?",
+                        (tmdb_id, poster_path, rowid),
+                    )
+
+            if tmdb_id:
+                details = get_tmdb_movie_details(tmdb_id)
+                if details:
+                    new_runtime = details.get("runtime")
+                    if new_runtime is not None and runtime is None:
+                        c.execute("UPDATE movies SET runtime = ? WHERE rowid = ?", (new_runtime, rowid))
+                        updated_runtime += 1
+                    coll = details.get("collection")
+                    if AUTO_ADD_COLLECTIONS and coll and coll.get("name"):
+                        if _attach_movie_collection(conn, rowid, coll.get("name"), coll.get("poster_path")):
+                            sagas_linked += 1
+
+        conn.commit()
+
+    return jsonify({
+        "processed": processed,
+        "updated_runtime": updated_runtime,
+        "sagas_linked": sagas_linked,
+    })
 
 # --- SEARCH API ---
 @app.route("/api/search")
@@ -576,83 +711,186 @@ def api_search():
     sort = request.args.get("sort", "recent")
     starts_with = request.args.get("starts_with", "").strip()
     status = request.args.get("status", "")
+    collection_id = request.args.get("collection_id", type=int)
+    group_sagas = request.args.get("group_sagas", "0").lower() in ("1", "true", "yes")
+
     # optional page_size param (client-controlled). Validate and cap to MAX_PAGE_SIZE
     page_size = request.args.get('page_size', type=int)
     if not page_size or page_size < 1:
         page_size = PAGE_SIZE
     else:
         page_size = min(page_size, MAX_PAGE_SIZE)
+
     # formats: comma-separated list
     formats_raw = request.args.get("formats", "").strip()
     formats = [f.strip() for f in formats_raw.split(",") if f.strip()] if formats_raw else []
 
-    # Build WHERE clauses and params first so we can compute total correctly
     where_clauses = []
     params = []
 
-    # status filter: empty means no status filtering (both)
+    if collection_id:
+        where_clauses.append("EXISTS (SELECT 1 FROM movie_collections mc2 WHERE mc2.movie_rowid = m.rowid AND mc2.collection_id = ?)")
+        params.append(collection_id)
+
     if status:
-        where_clauses.append("status = ?")
+        where_clauses.append("m.status = ?")
         params.append(status)
 
     if starts_with:
-        where_clauses.append("title LIKE ?")
-        params.append(f"{starts_with}%")
+        where_clauses.append("""(
+            m.title LIKE ?
+            OR EXISTS (
+                SELECT 1 FROM movie_collections mc_sw
+                JOIN collections c_sw ON c_sw.id = mc_sw.collection_id
+                WHERE mc_sw.movie_rowid = m.rowid AND c_sw.name LIKE ?
+            )
+        )""")
+        params.extend([f"{starts_with}%", f"{starts_with}%"])
     elif query:
         q = f"%{query}%"
-        where_clauses.append("(title LIKE ? OR year LIKE ? OR format LIKE ?)")
-        params.extend([q, q, q])
+        where_clauses.append("""(
+            m.title LIKE ? OR m.year LIKE ? OR m.format LIKE ?
+            OR EXISTS (
+                SELECT 1 FROM movie_collections mc_q
+                JOIN collections c_q ON c_q.id = mc_q.collection_id
+                WHERE mc_q.movie_rowid = m.rowid AND c_q.name LIKE ?
+            )
+        )""")
+        params.extend([q, q, q, q])
 
-    # formats filter (IN clause)
     if formats:
         placeholders = ",".join(["?"] * len(formats))
-        where_clauses.append(f"format IN ({placeholders})")
+        where_clauses.append(f"m.format IN ({placeholders})")
         params.extend(formats)
 
     where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
 
-    # compute total now that where_sql and params are available
-    with closing(get_db()) as conn:
-        total = conn.execute(f"SELECT COUNT(*) FROM movies {where_sql}", params).fetchone()[0]
-
-    # page_size handling: treat missing or non-positive values as default; clamp positive values
-    if page_size is None or page_size < 1:
-        page_size = PAGE_SIZE
-    else:
-        page_size = min(page_size, MAX_PAGE_SIZE)
-
-    offset = (page - 1) * page_size
-
-    # Sorting options
-    if sort == "recent":
-        order_by = "rowid DESC"
+    # When inside a specific saga, default to chronological year ascending
+    if collection_id:
+        order_by = "CAST(COALESCE(NULLIF(m.year, ''), '9999') AS INTEGER) ASC, m.title COLLATE NOCASE ASC"
+    elif sort == "recent":
+        order_by = "m.rowid DESC"
     elif sort == "alpha":
-        order_by = "title COLLATE NOCASE ASC"
+        order_by = "m.title COLLATE NOCASE ASC"
     elif sort == "year_desc":
-        order_by = "CAST(year AS INTEGER) DESC"
+        order_by = "CAST(COALESCE(NULLIF(m.year, ''), '0') AS INTEGER) DESC, m.title COLLATE NOCASE ASC"
     elif sort == "year_asc":
-        order_by = "CAST(year AS INTEGER) ASC"
+        order_by = "CAST(COALESCE(NULLIF(m.year, ''), '9999') AS INTEGER) ASC, m.title COLLATE NOCASE ASC"
     elif sort == "format":
-        order_by = "format COLLATE NOCASE ASC, title COLLATE NOCASE ASC"
+        order_by = "m.format COLLATE NOCASE ASC, m.title COLLATE NOCASE ASC"
     else:
-        order_by = "rowid DESC"
+        order_by = "m.rowid DESC"
+
+    base_select = f"""
+        SELECT m.rowid, m.barcode, m.title, m.year, m.format, m.poster_path, m.tmdb_id, m.runtime, m.status,
+               m.version, m.country, m.language, m.region, m.disc_count, m.notes,
+               (SELECT c.id FROM collections c JOIN movie_collections mc ON mc.collection_id = c.id
+                WHERE mc.movie_rowid = m.rowid ORDER BY c.id ASC LIMIT 1) AS collection_id,
+               (SELECT c.name FROM collections c JOIN movie_collections mc ON mc.collection_id = c.id
+                WHERE mc.movie_rowid = m.rowid ORDER BY c.id ASC LIMIT 1) AS collection_name,
+               (SELECT c.poster_path FROM collections c JOIN movie_collections mc ON mc.collection_id = c.id
+                WHERE mc.movie_rowid = m.rowid ORDER BY c.id ASC LIMIT 1) AS collection_poster
+        FROM movies m
+        {where_sql}
+        ORDER BY {order_by}
+    """
 
     with closing(get_db()) as conn:
-        movies = conn.execute(f"""
-            SELECT rowid, barcode, title, year, format, poster_path, tmdb_id, status,
-                   version, country, language, region, disc_count, notes
-            FROM movies
-            {where_sql}
-            ORDER BY {order_by}
-            LIMIT ? OFFSET ?
-        """, (*params, page_size, offset)).fetchall()
+        all_rows = [dict(r) for r in conn.execute(base_select, params).fetchall()]
+        collection_info = None
+        if collection_id:
+            crow = conn.execute("SELECT id, name, poster_path FROM collections WHERE id = ?", (collection_id,)).fetchone()
+            if crow:
+                collection_info = dict(crow)
+
+    total_movies = len(all_rows)
+
+    # Plex-style saga grouping: group collections that have >= 2 matching movies
+    if group_sagas and not collection_id:
+        coll_buckets = {}
+        for m in all_rows:
+            cid = m.get("collection_id")
+            if cid:
+                coll_buckets.setdefault(cid, []).append(m)
+
+        items = []
+        seen_cids = set()
+        for m in all_rows:
+            cid = m.get("collection_id")
+            if cid and len(coll_buckets.get(cid, [])) >= 2:
+                if cid in seen_cids:
+                    continue
+                seen_cids.add(cid)
+                group = coll_buckets[cid]
+                # Sort group movies chronologically for preview & year range
+                group_sorted = sorted(
+                    group,
+                    key=lambda x: (int(x["year"]) if str(x.get("year") or "").isdigit() else 9999, (x.get("title") or "").lower()),
+                )
+                years = [int(x["year"]) for x in group_sorted if str(x.get("year") or "").isdigit()]
+                runtimes = [int(x["runtime"]) for x in group_sorted if x.get("runtime")]
+                unique_formats = list(dict.fromkeys(x["format"] for x in group_sorted if x.get("format")))
+                saga_poster = group_sorted[0].get("collection_poster") or next((x.get("poster_path") for x in group_sorted if x.get("poster_path")), None)
+                items.append({
+                    "is_saga": True,
+                    "collection_id": cid,
+                    "title": group_sorted[0].get("collection_name") or "Saga",
+                    "poster_path": saga_poster,
+                    "movie_count": len(group_sorted),
+                    "year": f"{min(years)}–{max(years)}" if len(years) >= 2 and min(years) != max(years) else (str(years[0]) if years else ""),
+                    "year_sort_min": min(years) if years else 9999,
+                    "year_sort_max": max(years) if years else 0,
+                    "max_rowid": max(x["rowid"] for x in group_sorted),
+                    "format": " / ".join(unique_formats),
+                    "runtime": sum(runtimes) if runtimes else None,
+                    "status": "wanted" if all(x.get("status") == "wanted" for x in group_sorted) else "owned",
+                })
+            else:
+                # If filtering by starts_with, ensure standalone movie itself matches starts_with
+                if starts_with and not (m.get("title") or "").lower().startswith(starts_with.lower()):
+                    continue
+                items.append(m)
+
+        # If filtering by starts_with, ensure saga title matches starts_with (or keep if any movie matches)
+        if starts_with:
+            sw = starts_with.lower()
+            items = [
+                it for it in items
+                if (it.get("title") or "").lower().startswith(sw)
+            ]
+
+        # Re-sort combined list of sagas + standalone movies cleanly
+        if sort == "alpha":
+            items.sort(key=lambda x: (x.get("title") or "").lower())
+        elif sort == "recent":
+            items.sort(key=lambda x: x.get("max_rowid", x.get("rowid", 0)), reverse=True)
+        elif sort == "year_desc":
+            items.sort(key=lambda x: (x.get("year_sort_max", int(x["year"]) if str(x.get("year") or "").isdigit() else 0), (x.get("title") or "").lower()), reverse=True)
+        elif sort == "year_asc":
+            items.sort(key=lambda x: (x.get("year_sort_min", int(x["year"]) if str(x.get("year") or "").isdigit() else 9999), (x.get("title") or "").lower()))
+        elif sort == "format":
+            items.sort(key=lambda x: ((x.get("format") or "").lower(), (x.get("title") or "").lower()))
+    else:
+        if starts_with and not collection_id:
+            sw = starts_with.lower()
+            items = [m for m in all_rows if (m.get("title") or "").lower().startswith(sw)]
+        else:
+            items = all_rows
+
+    items_total = len(items)
+    total_pages = max(1, (items_total + page_size - 1) // page_size) if items_total else 1
+    page = max(1, min(page, total_pages))
+    offset = (page - 1) * page_size
+    page_items = items[offset:offset + page_size]
 
     return jsonify({
-        "movies": [dict(m) for m in movies],
-        "total": total,
+        "movies": page_items,
+        "total": total_movies,
+        "items_total": items_total,
         "page": page,
-        "pages": (total + page_size - 1) // page_size,
-        "page_size": page_size
+        "pages": total_pages,
+        "page_size": page_size,
+        "collection": collection_info,
     })
 
 # --- EXPORT CSV ---
@@ -726,6 +964,8 @@ def clear_movies():
     with closing(get_db()) as conn:
         c = conn.cursor()
         c.execute("DELETE FROM movies")
+        c.execute("DELETE FROM movie_collections")
+        c.execute("DELETE FROM collections")
         conn.commit()
     return redirect("/catalogue")
 

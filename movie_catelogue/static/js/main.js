@@ -1,11 +1,38 @@
 // main.js
 import { debounce } from './helpers.js';
+
+export const DEFAULT_LIST_COLUMNS = {
+    poster: true,
+    year: true,
+    format: true,
+    runtime: true,
+    status: false,
+    saga: false,
+    version: false,
+    notes: false
+};
+
+function _loadListColumns() {
+    try {
+        const raw = localStorage.getItem("movieListColumns");
+        if (!raw) return { ...DEFAULT_LIST_COLUMNS };
+        const parsed = JSON.parse(raw);
+        return { ...DEFAULT_LIST_COLUMNS, ...(parsed && typeof parsed === "object" ? parsed : {}) };
+    } catch {
+        return { ...DEFAULT_LIST_COLUMNS };
+    }
+}
+
 export const state = {
     currentPage: 1,
     currentQuery: "",
     currentSort: localStorage.getItem("movieSort") || "alpha",
     currentStatus: localStorage.getItem("movieStatus") || "",
-    currentLetter: localStorage.getItem("movieLetter") || ""
+    currentLetter: localStorage.getItem("movieLetter") || "",
+    viewMode: localStorage.getItem("movieViewMode") || "grid",
+    groupSagas: localStorage.getItem("movieGroupSagas") === null ? true : (localStorage.getItem("movieGroupSagas") === "true"),
+    currentCollection: null,
+    listColumns: _loadListColumns()
 };
 
 // pageSize may be set from settings (null = server default)
@@ -19,11 +46,15 @@ export const DOM = {
     posterGrid: document.querySelector(".poster-grid"),
     paginationDiv: document.querySelector(".pagination"),
     searchInput: document.getElementById("search"),
-    sortAlphaBtn: document.getElementById("sort-alpha"),
-    sortRecentBtn: document.getElementById("sort-recent"),
+    viewModeBtn: document.getElementById("view-mode-btn"),
+    toggleGroupSagas: document.getElementById("toggle-group-sagas"),
+    syncTmdbBtn: document.getElementById("sync-tmdb-btn"),
+    listColCheckboxes: document.querySelectorAll(".list-col-checkbox"),
+    sagaBanner: document.getElementById("saga-banner"),
+    sagaBackBtn: document.getElementById("saga-back-btn"),
+    sagaBannerName: document.getElementById("saga-banner-name"),
+    sagaBannerCount: document.getElementById("saga-banner-count"),
     alphaButtons: document.querySelectorAll(".alpha-btn"),
-    ownedBtn: document.getElementById("filter-owned"),
-    wantedBtn: document.getElementById("filter-wanted"),
     addModal: document.getElementById("add-modal"),
     openAddModalBtn: document.getElementById("open-add-modal-btn"),
     addKeepOpenCheckbox: document.getElementById("add-keep-open"),
@@ -58,8 +89,25 @@ export const DOM = {
 };
 
 // Simple HTML-escape helper
-function _escapeHtml(s){
-    return String(s||"").replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function escapeHtml(s){
+    return String(s ?? "").replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Apply list-view column visibility classes to <body>
+export function applyListColumnClasses() {
+    for (const [col, visible] of Object.entries(state.listColumns)) {
+        document.body.classList.toggle(`hide-col-${col}`, !visible);
+    }
+}
+
+// Update grid/list toggle button appearance
+export function updateViewModeUI() {
+    if (!DOM.viewModeBtn) return;
+    const isList = state.viewMode === "list";
+    DOM.viewModeBtn.innerHTML = isList ? '<i class="fas fa-grip"></i>' : '<i class="fas fa-list"></i>';
+    DOM.viewModeBtn.title = isList ? "Passer en vue grille" : "Passer en vue liste";
+    DOM.viewModeBtn.classList.toggle("active", isList);
+    if (DOM.posterGrid) DOM.posterGrid.classList.toggle("list-view", isList);
 }
 
 // Toast notification: title, subtitle, posterUrl
@@ -69,8 +117,8 @@ export function showToast(title, subtitle = "", poster = "", duration = 4000){
     const toast = document.createElement('div');
     toast.className = 'toast';
     toast.innerHTML = `
-        <div class="toast-img">${poster?`<img src="${_escapeHtml(poster)}" alt="poster">`:`<div class="toast-placeholder"></div>`}</div>
-        <div class="toast-body"><div class="toast-title">${_escapeHtml(title)}</div><div class="toast-sub">${_escapeHtml(subtitle)}</div></div>
+        <div class="toast-img">${poster?`<img src="${escapeHtml(poster)}" alt="poster">`:`<div class="toast-placeholder"></div>`}</div>
+        <div class="toast-body"><div class="toast-title">${escapeHtml(title)}</div><div class="toast-sub">${escapeHtml(subtitle)}</div></div>
         <button class="toast-close" aria-label="Fermer">&times;</button>
     `;
     container.appendChild(toast);
@@ -84,6 +132,21 @@ export function showToast(title, subtitle = "", poster = "", duration = 4000){
 
 // Initialize page
 export function initPage() {
+    // Restore view mode (grid / list) & list columns
+    updateViewModeUI();
+    applyListColumnClasses();
+    if (DOM.listColCheckboxes) {
+        DOM.listColCheckboxes.forEach(cb => {
+            const col = cb.dataset.listCol;
+            if (col in state.listColumns) cb.checked = !!state.listColumns[col];
+        });
+    }
+
+    // Restore group sagas toggle
+    if (DOM.toggleGroupSagas) {
+        DOM.toggleGroupSagas.checked = !!state.groupSagas;
+    }
+
     // Restore saved format
     const savedFormat = localStorage.getItem("movieFormat");
     if(savedFormat && DOM.addFormatSelect) DOM.addFormatSelect.value = savedFormat;
@@ -204,7 +267,8 @@ export function initPage() {
             if (e.target === DOM.addModal) closeAddModal();
         });
     }
-    // Close modals with Escape key
+
+    // Close modals or exit saga view with Escape key
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
             if (DOM.identifyModal && !DOM.identifyModal.classList.contains("hidden")) {
@@ -213,6 +277,9 @@ export function initPage() {
                 DOM.editModal.classList.add("hidden");
             } else if (DOM.addModal && !DOM.addModal.classList.contains("hidden")) {
                 closeAddModal();
+            } else if (state.currentCollection) {
+                state.currentCollection = null;
+                import('./movies.js').then(m => m.loadMovies(1, state.currentQuery, state.currentSort, state.currentLetter, state.currentStatus, state.currentFormats));
             }
         }
     });

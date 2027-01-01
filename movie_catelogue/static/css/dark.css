@@ -176,3 +176,13 @@ button.identify-btn { background: linear-gradient(135deg, #f39c12, #f1c40f); col
     color: #f5f5f5;
     border: 1px solid #444;
 }
+
+
+/* List View & Sagas (Dark Theme) */
+.theme-dark .list-row {
+    background: rgba(24, 28, 34, 0.85);
+    border-color: rgba(255, 255, 255, 0.07);
+}
+.theme-dark .list-row:hover {
+    background: rgba(38, 45, 56, 0.95);
+}

@@ -7,10 +7,11 @@ export function initSearchSort() {
     // Search input
     DOM.searchInput.addEventListener("input", debounce(e => {
         state.currentLetter = "";
+        state.currentCollection = null;
         localStorage.setItem("movieLetter", "");
-        // persist search query
         localStorage.setItem('movieSearch', e.target.value);
         state.currentQuery = e.target.value;
+        DOM.alphaButtons.forEach(b => b.classList.toggle("active", (b.dataset.letter || "") === ""));
         loadMovies(1, e.target.value, state.currentSort, state.currentLetter, state.currentStatus, state.currentFormats);
     }));
 
@@ -29,7 +30,6 @@ export function initSearchSort() {
     // Status/Format filters (dropdown)
     if (DOM.filterStatusInputs) {
         DOM.filterStatusInputs.forEach(inp => inp.addEventListener("change", () => {
-            // build status - send first checked status if only one, otherwise empty to mean both
             const checked = Array.from(DOM.filterStatusInputs).filter(i => i.checked).map(i => i.value);
             state.currentStatus = checked.length === 1 ? checked[0] : "";
             localStorage.setItem("movieStatus", state.currentStatus);
@@ -49,7 +49,7 @@ export function initSearchSort() {
         if (clearBtn) clearBtn.addEventListener("click", (e) => {
             e.preventDefault();
             DOM.filterFormatInputs.forEach(i => i.checked = false);
-            DOM.filterStatusInputs.forEach(i => i.checked = false);
+            DOM.filterStatusInputs.forEach(i => i.checked = true);
             state.currentFormats = [];
             state.currentStatus = "";
             localStorage.removeItem("movieFormats");
@@ -67,6 +67,7 @@ export function initSearchSort() {
     updateAlphaActive();
     DOM.alphaButtons.forEach(btn => {
         btn.addEventListener("click", () => {
+            state.currentCollection = null;
             state.currentLetter = btn.dataset.letter;
             localStorage.setItem("movieLetter", state.currentLetter);
             updateAlphaActive();
@@ -81,7 +82,6 @@ export function initSearchSort() {
         if(theme === "dark") DOM.themeLink.href = "/static/css/dark.css";
         else if(theme === "light") DOM.themeLink.href = "/static/css/light.css";
         else if(theme === "classic") DOM.themeLink.href = "/static/css/classic.css";
-        // add theme class to body for CSS specificity
         document.body.classList.remove("theme-dark", "theme-light", "theme-classic");
         if (theme === "dark") document.body.classList.add("theme-dark");
         else if (theme === "light") document.body.classList.add("theme-light");

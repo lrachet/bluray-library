@@ -127,3 +127,23 @@ button.identify-btn { background: linear-gradient(135deg, #f39c12, #f1c40f); col
     color: #222;
     border: 1px solid #ccc;
 }
+
+
+/* List View & Sagas (Light Theme) */
+.theme-light .list-row {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(0, 0, 0, 0.08);
+    color: #222;
+}
+.theme-light .list-row:hover {
+    background: #fff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+}
+.theme-light .list-badge.format {
+    background: rgba(41, 128, 185, 0.14);
+    color: #1f6fa5;
+}
+.theme-light .saga-pill {
+    background: rgba(243, 156, 18, 0.18);
+    color: #b77409;
+}

@@ -1091,3 +1091,432 @@ button.save, button.delete, button.identify-btn {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* === Settings Columns Grid & TMDb Sync Button === */
+.settings-subtitle {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.7;
+    margin-top: 2px;
+}
+
+.settings-cols-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 10px;
+}
+
+.sync-tmdb-btn {
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 7px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    background: #2980b9;
+    color: #fff;
+    transition: filter 0.15s ease;
+}
+
+.sync-tmdb-btn:hover {
+    filter: brightness(1.1);
+}
+
+.sync-tmdb-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+#view-mode-btn.active {
+    background: rgba(243, 156, 18, 0.25);
+    color: #f39c12;
+}
+
+/* === Saga Breadcrumb Banner === */
+.saga-banner {
+    max-width: 1500px;
+    margin: 0 auto 14px auto;
+    padding: 10px 14px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: rgba(41, 128, 185, 0.16);
+    border: 1px solid rgba(52, 152, 219, 0.35);
+}
+
+.saga-banner.hidden {
+    display: none;
+}
+
+.saga-banner-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.08rem;
+    font-weight: 700;
+}
+
+.saga-banner-count {
+    font-size: 0.9rem;
+    font-weight: 500;
+    opacity: 0.8;
+}
+
+/* === Saga Cards in Grid View (Plex-style stacked look) === */
+.poster-card.saga-card {
+    cursor: pointer;
+    box-shadow: 0 -4px 0 -1px rgba(243, 156, 18, 0.65), 0 -8px 0 -3px rgba(243, 156, 18, 0.32), 0 8px 20px rgba(0, 0, 0, 0.35);
+    margin-top: 6px;
+}
+
+.poster-card .badge.saga-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 6;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(243, 156, 18, 0.92);
+    color: #111;
+    font-size: 0.74rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.saga-card-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 26px 10px 9px 10px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.65) 60%, transparent 100%);
+    color: #fff;
+    z-index: 5;
+}
+
+.saga-card-name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.saga-card-meta {
+    font-size: 0.75rem;
+    opacity: 0.85;
+    margin-top: 2px;
+}
+
+.saga-poster-placeholder {
+    aspect-ratio: 2 / 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px;
+    text-align: center;
+    background: linear-gradient(145deg, #1f2937, #111827);
+    color: #f39c12;
+}
+
+.saga-poster-placeholder i {
+    font-size: 2rem;
+}
+
+/* === List View === */
+.poster-grid.list-view {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 1500px;
+    margin: 0 auto;
+}
+
+.list-header-row,
+.list-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 14px;
+    border-radius: 10px;
+}
+
+.list-header-row {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.65;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.list-row {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.list-row:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.list-row.saga-row {
+    cursor: pointer;
+    border-left: 3px solid #f39c12;
+}
+
+.list-row .list-select-wrap {
+    display: none;
+    flex: 0 0 auto;
+}
+
+.poster-grid.list-view.edit-mode .list-row .list-select-wrap {
+    display: inline-flex;
+    align-items: center;
+}
+
+.list-header-row .col-poster,
+.list-row .col-poster {
+    flex: 0 0 36px;
+    width: 36px;
+}
+
+.list-row .col-poster img {
+    width: 36px;
+    height: 54px;
+    object-fit: cover;
+    border-radius: 5px;
+    display: block;
+}
+
+.list-poster-placeholder {
+    width: 36px;
+    height: 54px;
+    border-radius: 5px;
+    background: rgba(128, 128, 128, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    opacity: 0.7;
+}
+
+.list-header-row .col-title,
+.list-row .col-title {
+    flex: 1 1 220px;
+    min-width: 140px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: hidden;
+}
+
+.list-title-link,
+.saga-title-text {
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.96rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.list-title-link:hover {
+    text-decoration: underline;
+}
+
+.saga-icon {
+    color: #f39c12;
+    margin-right: 4px;
+}
+
+.saga-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: rgba(243, 156, 18, 0.2);
+    color: #f39c12;
+    border: none;
+    white-space: nowrap;
+}
+
+.saga-link-btn {
+    cursor: pointer;
+}
+
+.saga-link-btn:hover {
+    background: rgba(243, 156, 18, 0.35);
+}
+
+.list-header-row .col-year,
+.list-row .col-year {
+    flex: 0 0 84px;
+    text-align: center;
+    font-size: 0.9rem;
+    opacity: 0.9;
+}
+
+.list-header-row .col-format,
+.list-row .col-format {
+    flex: 0 0 92px;
+    text-align: center;
+}
+
+.list-header-row .col-runtime,
+.list-row .col-runtime {
+    flex: 0 0 72px;
+    text-align: right;
+    font-size: 0.88rem;
+    opacity: 0.9;
+    white-space: nowrap;
+}
+
+.list-header-row .col-status,
+.list-row .col-status {
+    flex: 0 0 96px;
+    text-align: center;
+}
+
+.list-header-row .col-saga,
+.list-row .col-saga {
+    flex: 0 1 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.list-header-row .col-version,
+.list-row .col-version {
+    flex: 0 1 130px;
+    font-size: 0.84rem;
+    opacity: 0.85;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.list-header-row .col-notes,
+.list-row .col-notes {
+    flex: 0 1 180px;
+    font-size: 0.84rem;
+    opacity: 0.8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.list-header-row .col-actions,
+.list-row .col-actions {
+    flex: 0 0 34px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.list-row .edit-btn {
+    background: rgba(128, 128, 128, 0.22);
+    border: none;
+    color: inherit;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+}
+
+.list-row .edit-btn:hover {
+    background: rgba(243, 156, 18, 0.35);
+}
+
+/* Respect hide-edit-unless-hover in List View too */
+body.hide-edit-unless-hover .list-row .edit-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+body.hide-edit-unless-hover .list-row:hover .edit-btn {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.saga-chevron {
+    opacity: 0.65;
+}
+
+.list-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.list-badge.format {
+    background: rgba(52, 152, 219, 0.22);
+    color: #5dade2;
+}
+
+.list-badge.owned {
+    background: rgba(46, 204, 113, 0.2);
+    color: #2ecc71;
+}
+
+.list-badge.wanted {
+    background: rgba(231, 76, 60, 0.22);
+    color: #e74c3c;
+}
+
+.empty-state {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 40px 20px;
+    opacity: 0.7;
+    font-size: 1.05rem;
+}
+
+/* Dynamic List View Column Toggles (instant pure CSS) */
+body.hide-col-poster .col-poster { display: none !important; }
+body.hide-col-year .col-year { display: none !important; }
+body.hide-col-format .col-format { display: none !important; }
+body.hide-col-runtime .col-runtime { display: none !important; }
+body.hide-col-status .col-status { display: none !important; }
+body.hide-col-saga .col-saga { display: none !important; }
+body.hide-col-version .col-version { display: none !important; }
+body.hide-col-notes .col-notes { display: none !important; }
+
+@media (max-width: 720px) {
+    .list-header-row {
+        display: none;
+    }
+    .list-row {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 10px;
+    }
+    .list-row .col-year,
+    .list-row .col-format,
+    .list-row .col-runtime {
+        flex: 0 0 auto;
+    }
+}

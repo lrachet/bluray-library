@@ -15,7 +15,7 @@
 <link id="theme-css" rel="stylesheet" href="{{ url_for('static', filename='css/dark.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/main_layout.css') }}">
 </head>
-<body class="theme-dark hide-edit-unless-hover">
+<body class="theme-dark hide-edit-unless-hover hide-col-status hide-col-saga hide-col-version hide-col-notes">
 
 <!-- Toast notifications -->
 <div id="toast-container"></div>
@@ -64,7 +64,7 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
 
     <div class="header-search">
         <i class="fas fa-search"></i>
-        <input type="text" id="search" placeholder="Rechercher un film par titre, année ou format...">
+        <input type="text" id="search" placeholder="Rechercher un film, une saga, une année ou un format...">
     </div>
 
     <div class="header-actions">
@@ -73,6 +73,10 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
         </button>
 
         <div class="round-controls">
+            <button type="button" id="view-mode-btn" class="round-btn" title="Passer en vue liste">
+                <i class="fas fa-list"></i>
+            </button>
+
             <button type="button" id="sort-btn" class="round-btn" title="Trier">
                 <i class="fas fa-sort"></i>
             </button>
@@ -118,17 +122,32 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
                     </div>
                     <hr class="settings-sep">
                     <label class="settings-option">
+                        <input type="checkbox" id="toggle-group-sagas" checked> Regrouper les sagas (≥ 2 films)
+                    </label>
+                    <label class="settings-option">
                         <input type="checkbox" id="toggle-hide-edit-until-hover" checked> Masquer le crayon hors survol
                     </label>
                     <label class="settings-option">
-                        <input type="checkbox" id="toggle-titles"> Afficher les titres
+                        <input type="checkbox" id="toggle-titles"> Afficher les titres (grille)
                     </label>
                     <label class="settings-option">
-                        <input type="checkbox" id="toggle-format-badges" checked> Afficher les badges format
+                        <input type="checkbox" id="toggle-format-badges" checked> Badges format (grille)
                     </label>
                     <label class="settings-option">
-                        <input type="checkbox" id="toggle-version-badges" checked> Afficher les badges version
+                        <input type="checkbox" id="toggle-version-badges" checked> Badges version (grille)
                     </label>
+                    <hr class="settings-sep">
+                    <div class="settings-subtitle">Colonnes (Vue liste)</div>
+                    <div class="settings-cols-grid">
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="poster" checked> Miniature</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="year" checked> Année</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="format" checked> Format</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="runtime" checked> Durée</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="status"> Statut</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="saga"> Saga</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="version"> Version</label>
+                        <label class="settings-option"><input type="checkbox" class="list-col-checkbox" data-list-col="notes"> Notes</label>
+                    </div>
                     <hr class="settings-sep">
                     <div class="settings-option settings-col">
                         <span>Taille des affiches</span>
@@ -145,6 +164,10 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
                             <option value="200">200</option>
                         </select>
                     </div>
+                    <hr class="settings-sep">
+                    <button type="button" id="sync-tmdb-btn" class="sync-tmdb-btn" title="Récupère les durées et sagas TMDb des films déjà ajoutés">
+                        <i class="fas fa-rotate"></i> Synchroniser durées &amp; sagas
+                    </button>
                 </div>
             </div>
         </div>
@@ -212,20 +235,27 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
     </div>
     <button type="button" id="apply-bulk-btn" class="toolbar-btn bulk-apply" disabled>Appliquer</button>
     <div class="bulk-field">
-        <label for="bulk-collection-input">Collection :</label>
-        <input type="text" id="bulk-collection-input" placeholder="Nom de collection">
+        <label for="bulk-collection-input">Saga :</label>
+        <input type="text" id="bulk-collection-input" placeholder="Nom de la saga">
     </div>
     <button type="button" id="bulk-add-collection-btn" class="toolbar-btn bulk-apply" disabled>Ajouter</button>
 </div>
 
-<!-- Poster Grid -->
+<!-- Active Saga Breadcrumb Banner -->
+<div id="saga-banner" class="saga-banner hidden">
+    <button type="button" id="saga-back-btn" class="toolbar-btn">
+        <i class="fas fa-arrow-left"></i> Retour
+    </button>
+    <div class="saga-banner-title">
+        <i class="fas fa-layer-group"></i>
+        <span id="saga-banner-name"></span>
+        <span id="saga-banner-count" class="saga-banner-count"></span>
+    </div>
+</div>
+
+<!-- Poster Grid / List Container -->
 <div class="poster-grid"></div>
 <div class="pagination"></div>
-
-<!-- Collections Section -->
-<div class="collections-section">
-    <div class="collections-grid"></div>
-</div>
 
 <!-- Add Movie Modal -->
 <div id="add-modal" class="edit-modal hidden">
@@ -337,8 +367,8 @@ document.getElementById("tmdb-key-submit").addEventListener("click", async () =>
             <label for="edit-disc-count">Nombre de disques</label>
             <input type="number" id="edit-disc-count" min="1">
 
-            <label for="edit-collections">Collections (séparées par des virgules)</label>
-            <input type="text" id="edit-collections" placeholder="ex. Avatar, Marvel">
+            <label for="edit-collections">Saga / Collections (séparées par des virgules)</label>
+            <input type="text" id="edit-collections" placeholder="ex. Avatar - Saga">
 
             <label for="edit-notes">Notes</label>
             <input type="text" id="edit-notes">
@@ -398,7 +428,7 @@ import { initSearchSort } from "{{ url_for('static', filename='js/search_sort.js
 import { initEditModal } from "{{ url_for('static', filename='js/edit_modal.js') }}";
 import { initIdentifyModal } from "{{ url_for('static', filename='js/identify_modal.js') }}";
 import { initImportExport } from "{{ url_for('static', filename='js/import_export.js') }}";
-import { loadMovies, initBulkActions, loadCollections } from "{{ url_for('static', filename='js/movies.js') }}";
+import { loadMovies, initBulkActions } from "{{ url_for('static', filename='js/movies.js') }}";
 
 initPage();
 initSettings();
@@ -408,7 +438,6 @@ initIdentifyModal();
 initImportExport();
 initBulkActions();
 loadMovies(1, state.currentQuery, state.currentSort, state.currentLetter, state.currentStatus, state.currentFormats);
-loadCollections();
 </script>
 </body>
 </html>
